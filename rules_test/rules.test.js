@@ -9,7 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch,
-  collection, query, where, getDocs, serverTimestamp,
+  collection, query, where, getDocs, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 
 let env;
@@ -99,7 +99,7 @@ describe('owner', () => {
     await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'users/new'),
       { name: 'N', email: 'n@x', role: 'owner', cafeId: null, shopId: null }));
     const f = db('new');
-    await assertSucceeds(setDoc(doc(f, 'cafes/c9'), { name: 'Nine', ownerId: 'new', createdAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(f, 'cafes/c9'), { name: 'Nine', ownerId: 'new', createdAt: serverTimestamp(), status: 'trial', trialDays: 3 }));
     await assertSucceeds(updateDoc(doc(f, 'users/new'), { cafeId: 'c9' }));
   });
   test('cannot create a cafe owned by someone else', async () => {
@@ -324,5 +324,77 @@ describe('manager', () => {
   });
   test('cannot create a cafe that pretends to be owned by someone else', async () => {
     await assertFails(setDoc(doc(db('m1'), 'cafes/c9'), { name: 'X', ownerId: 'owner1' }));
+  });
+});
+
+// ---------------------------------------------------------------- access / admin
+describe('trial, suspension and admin', () => {
+  const past = Timestamp.fromDate(new Date(Date.now() - 10 * 86400e3));
+  const future = Timestamp.fromDate(new Date(Date.now() + 10 * 86400e3));
+  const setCafe = (data) => env.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), 'cafes/c1'), { name: 'UET', ownerId: 'owner1', ...data }));
+
+  beforeEach(() => env.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), 'admins/boss'), { createdAt: 1 })));
+
+  test('new cafe must start as a 3-day trial', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'users/new'),
+      { name: 'N', email: 'n@x', role: 'owner', cafeId: null, shopId: null }));
+    const f = db('new');
+    await assertFails(setDoc(doc(f, 'cafes/c9'), { name: 'N', ownerId: 'new', createdAt: serverTimestamp(), status: 'active', trialDays: 3 }));
+    await assertFails(setDoc(doc(f, 'cafes/c9'), { name: 'N', ownerId: 'new', createdAt: serverTimestamp(), status: 'trial', trialDays: 300 }));
+    await assertFails(setDoc(doc(f, 'cafes/c9'), { name: 'N', ownerId: 'new', createdAt: serverTimestamp(), status: 'trial', trialDays: 3, limits: { shops: 999 } }));
+  });
+  test('owner who already has a cafe cannot start another trial', async () => {
+    await assertFails(setDoc(doc(db('owner1'), 'cafes/c9'), { name: 'N', ownerId: 'owner1', createdAt: serverTimestamp(), status: 'trial', trialDays: 3 }));
+  });
+  test('owner cannot change status, limits or features, or delete the cafe', async () => {
+    const f = db('owner1');
+    await assertFails(updateDoc(doc(f, 'cafes/c1'), { status: 'active' }));
+    await assertFails(updateDoc(doc(f, 'cafes/c1'), { limits: { shops: 99 } }));
+    await assertFails(updateDoc(doc(f, 'cafes/c1'), { features: { reportsExport: true } }));
+    await assertFails(deleteDoc(doc(f, 'cafes/c1')));
+  });
+  test('trial in progress works; expired trial is blocked', async () => {
+    await setCafe({ status: 'trial', trialDays: 3, createdAt: Timestamp.fromDate(new Date()) });
+    await assertSucceeds(getDocs(collection(db('owner1'), 'cafes/c1/shops')));
+    await setCafe({ status: 'trial', trialDays: 3, createdAt: past });
+    await assertFails(getDocs(collection(db('owner1'), 'cafes/c1/shops')));
+    await assertSucceeds(getDoc(doc(db('owner1'), 'cafes/c1'))); // still sees status
+  });
+  test('suspended cafe blocks owner and managers but they can read the cafe doc', async () => {
+    await setCafe({ status: 'suspended' });
+    await assertFails(getDocs(collection(db('owner1'), 'cafes/c1/shops')));
+    await assertFails(getDocs(query(collection(db('m1'), 'cafes/c1/sales'), where('shopId', '==', 's1'))));
+    await assertSucceeds(getDoc(doc(db('m1'), 'cafes/c1')));
+  });
+  test('active until a date: allowed before, blocked after', async () => {
+    await setCafe({ status: 'active', activeUntil: future });
+    await assertSucceeds(getDocs(collection(db('owner1'), 'cafes/c1/shops')));
+    await setCafe({ status: 'active', activeUntil: past });
+    await assertFails(getDocs(collection(db('owner1'), 'cafes/c1/shops')));
+  });
+  test('admin can read every cafe and activate / suspend it', async () => {
+    const f = db('boss');
+    await assertSucceeds(getDoc(doc(f, 'cafes/c2')));
+    await assertSucceeds(getDocs(query(collection(f, 'users'), where('role', '==', 'owner'))));
+    await assertSucceeds(updateDoc(doc(f, 'cafes/c1'), { status: 'suspended' }));
+    await assertSucceeds(updateDoc(doc(f, 'cafes/c1'), { status: 'active', activeUntil: future, limits: { shops: 5, managers: 5, waiters: 20 }, features: { reportsExport: false } }));
+  });
+  test('admin cannot touch owner or name, or set a bogus status', async () => {
+    const f = db('boss');
+    await assertFails(updateDoc(doc(f, 'cafes/c1'), { ownerId: 'boss' }));
+    await assertFails(updateDoc(doc(f, 'cafes/c1'), { status: 'free-forever' }));
+  });
+  test('admin notes are admin-only', async () => {
+    await assertSucceeds(setDoc(doc(db('boss'), 'adminNotes/c1'), { text: 'paid' }));
+    await assertFails(getDoc(doc(db('owner1'), 'adminNotes/c1')));
+    await assertFails(setDoc(doc(db('owner1'), 'adminNotes/c1'), { text: 'x' }));
+  });
+  test('non-admins cannot read other cafes, users or write admins', async () => {
+    await assertFails(getDoc(doc(db('owner1'), 'cafes/c2')));
+    await assertFails(setDoc(doc(db('owner1'), 'admins/owner1'), { x: 1 }));
+    await assertFails(getDoc(doc(db('owner1'), 'admins/boss')));
+    await assertSucceeds(getDoc(doc(db('boss'), 'admins/boss')));
   });
 });

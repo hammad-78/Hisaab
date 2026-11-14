@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/l10n.dart';
 import 'core/theme.dart';
 import 'core/theme_mode.dart';
+import 'features/access/access_gate.dart';
 import 'features/auth/login_screen.dart';
 import 'features/manager/manager_home.dart';
 import 'features/owner/owner_home.dart';
@@ -71,7 +72,8 @@ class AuthGate extends ConsumerWidget {
         final profile = ref.watch(appUserProvider);
         return profile.when(
           loading: () => const _Loading(),
-          error: (e, _) => _Message('${context.tr('Could not load profile')}: $e'),
+          error: (e, _) =>
+              _Message('${context.tr('Could not load profile')}: $e'),
           data: (user) {
             if (user == null) {
               return const _Message(
@@ -79,8 +81,16 @@ class AuthGate extends ConsumerWidget {
                 showLogout: true,
               );
             }
-            if (user.role == UserRole.owner) return OwnerHome(user: user);
-            return _ManagerGuard(user: user);
+            if (user.role == UserRole.owner) {
+              final cafeId = user.cafeId;
+              final home = OwnerHome(user: user);
+              if (cafeId == null) return home;
+              return CafeAccessGate(cafeId: cafeId, isOwner: true, child: home);
+            }
+            final cafeId = user.cafeId;
+            final guard = _ManagerGuard(user: user);
+            if (cafeId == null) return guard;
+            return CafeAccessGate(cafeId: cafeId, isOwner: false, child: guard);
           },
         );
       },
@@ -114,14 +124,20 @@ class _ManagerGuardState extends ConsumerState<_ManagerGuard> {
   Widget build(BuildContext context) {
     final user = widget.user;
     if (user.disabled) {
-      _kick(context.tr('This login was changed by the owner. Please log in with the new email.'));
+      _kick(
+        context.tr(
+          'This login was changed by the owner. Please log in with the new email.',
+        ),
+      );
       return const _Loading();
     }
     final cafeId = user.cafeId;
     final shopId = user.shopId;
     if (cafeId == null || shopId == null) return ManagerHome(user: user);
 
-    final shop = ref.watch(managerShopActiveProvider((cafeId: cafeId, shopId: shopId)));
+    final shop = ref.watch(
+      managerShopActiveProvider((cafeId: cafeId, shopId: shopId)),
+    );
     final active = shop.valueOrNull;
     if (active == false) {
       _kick(context.tr('This shop has been deactivated by the owner.'));

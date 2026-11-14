@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/cafe_info.dart';
 import '../models/item.dart';
 import '../models/shop.dart';
 import '../models/waiter.dart';
@@ -13,6 +14,11 @@ final cafeServiceProvider = Provider<CafeService>((ref) => CafeService());
 // a permission error from a logout would be replayed after the next login.
 final cafeNameProvider = StreamProvider.autoDispose.family<String, String>(
   (ref, cafeId) => ref.watch(cafeServiceProvider).cafeName(cafeId),
+);
+
+/// Access status (trial / active / suspended), limits and feature flags.
+final cafeInfoProvider = StreamProvider.autoDispose.family<CafeInfo, String>(
+  (ref, cafeId) => ref.watch(cafeServiceProvider).cafeInfo(cafeId),
 );
 
 /// Every item / waiter in the cafe. Owner only (managers may read just their
@@ -45,6 +51,5 @@ final shopsProvider = StreamProvider.autoDispose.family<List<Shop>, String>(
 /// whose shop the owner deactivated.
 final managerShopActiveProvider = StreamProvider.autoDispose
     .family<bool, ShopRef>(
-      (ref, s) =>
-          ref.watch(cafeServiceProvider).shopActive(s.cafeId, s.shopId),
+      (ref, s) => ref.watch(cafeServiceProvider).shopActive(s.cafeId, s.shopId),
     );

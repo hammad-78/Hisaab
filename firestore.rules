@@ -11,6 +11,26 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    // Platform admins live in /admins/{uid}. Documents there can only be
+    // created from the Firebase console (or Admin SDK), never from the app.
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // A cafe may use the app while on its free trial or while the admin has
+    // it marked active. Cafes created before this feature have no status and
+    // count as active. Suspended / expired cafes lose access to their data.
+    function cafeUsable(cafeId) {
+      let c = get(/databases/$(database)/documents/cafes/$(cafeId)).data;
+      let status = c.get('status', 'active');
+      return (status == 'active'
+              && (c.get('activeUntil', null) == null
+                  || request.time < c.activeUntil))
+        || (status == 'trial'
+              && request.time < c.createdAt + duration.value(c.get('trialDays', 3), 'd'));
+    }
+
     function isOwnerOfCafe(cafeId) {
       return signedIn()
         && get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerId == request.auth.uid;
@@ -25,9 +45,14 @@ service cloud.firestore {
         && userDoc().cafeId == cafeId;
     }
 
+    // Owner of this cafe, and the cafe is allowed to use the app.
+    function isActiveOwner(cafeId) {
+      return isOwnerOfCafe(cafeId) && cafeUsable(cafeId);
+    }
+
     // Manager of this shop, whose shop is still active.
     function isManagerOfShop(cafeId, shopId) {
-      return isCafeManager(cafeId) && userDoc().shopId == shopId
+      return isCafeManager(cafeId) && cafeUsable(cafeId) && userDoc().shopId == shopId
         && get(/databases/$(database)/documents/cafes/$(cafeId)/shops/$(shopId)).data.get('active', true) == true;
     }
 
@@ -42,7 +67,7 @@ service cloud.firestore {
     // ---------- users ----------
     match /users/{uid} {
       // A user reads their own profile; an owner reads the managers of their cafe.
-      allow read: if signedIn()
+      allow read: if isAdmin() || signedIn()
         && (request.auth.uid == uid
           || (resource.data.role == 'manager'
               && resource.data.cafeId != null
@@ -59,7 +84,7 @@ service cloud.firestore {
             || (request.resource.data.role == 'manager'
                 && request.resource.data.cafeId is string
                 && request.resource.data.shopId is string
-                && isOwnerOfCafe(request.resource.data.cafeId)
+                && isActiveOwner(request.resource.data.cafeId)
                 && existsAfter(/databases/$(database)/documents/cafes/$(request.resource.data.cafeId)/shops/$(request.resource.data.shopId))));
 
       // An owner can attach their own profile to a cafe they own (cafeId only).
@@ -74,7 +99,7 @@ service cloud.firestore {
       // the same cafe, and can only be moved to a shop that exists there.
       allow update: if signedIn()
         && resource.data.role == 'manager'
-        && isOwnerOfCafe(resource.data.cafeId)
+        && isActiveOwner(resource.data.cafeId)
         && request.resource.data.role == 'manager'
         && request.resource.data.cafeId == resource.data.cafeId
         && request.resource.data.shopId is string
@@ -83,31 +108,52 @@ service cloud.firestore {
       // An owner may remove managers of their cafe.
       allow delete: if signedIn()
         && resource.data.role == 'manager'
-        && isOwnerOfCafe(resource.data.cafeId);
+        && isActiveOwner(resource.data.cafeId);
     }
 
     // ---------- cafes ----------
     match /cafes/{cafeId} {
-      allow read: if isOwnerOfCafe(cafeId) || isCafeManager(cafeId);
+      allow read: if isOwnerOfCafe(cafeId) || isCafeManager(cafeId) || isAdmin();
+
+      // A new cafe always starts on a 3-day trial. Status, trial length and
+      // the start time cannot be chosen by the owner, and an owner who
+      // already has a cafe cannot start another trial.
       allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.name is string
-        && request.resource.data.name.size() > 0;
-      // The owner can rename the cafe but never hand it to another account.
+        && request.resource.data.name.size() > 0
+        && request.resource.data.keys().hasOnly(
+             ['name', 'ownerId', 'createdAt', 'status', 'trialDays'])
+        && request.resource.data.status == 'trial'
+        && request.resource.data.trialDays == 3
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().get('cafeId', null) == null;
+
+      // The owner can only rename the cafe.
       allow update: if isOwnerOfCafe(cafeId)
-        && request.resource.data.ownerId == resource.data.ownerId;
-      allow delete: if isOwnerOfCafe(cafeId);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && validName(request.resource.data.name);
+
+      // Platform admin: access status, limits and feature flags only.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'activeUntil', 'trialDays', 'limits', 'features'])
+        && request.resource.data.get('status', 'active') in ['trial', 'active', 'suspended'];
+
+      allow delete: if false;
 
       // Shops: owner manages, managers can read.
       match /shops/{shopId} {
-        allow read: if isOwnerOfCafe(cafeId) || isCafeManager(cafeId);
-        allow write: if isOwnerOfCafe(cafeId);
+        allow read: if isAdmin() || isActiveOwner(cafeId)
+          || (isCafeManager(cafeId) && cafeUsable(cafeId));
+        allow write: if isActiveOwner(cafeId);
       }
 
       // Menu items: each shop's manager manages that shop's menu.
       // The owner can see every shop's menu but does not edit it.
       match /items/{itemId} {
-        allow read: if isOwnerOfCafe(cafeId)
+        allow read: if isAdmin() || isActiveOwner(cafeId)
           || isManagerOfShop(cafeId, resource.data.shopId);
         allow create: if isManagerOfShop(cafeId, request.resource.data.shopId)
           && validItem(request.resource.data);
@@ -120,7 +166,7 @@ service cloud.firestore {
       // Waiters: each shop's manager manages that shop's waiters.
       // The owner can see them but does not edit them.
       match /waiters/{waiterId} {
-        allow read: if isOwnerOfCafe(cafeId)
+        allow read: if isAdmin() || isActiveOwner(cafeId)
           || isManagerOfShop(cafeId, resource.data.shopId);
         allow create: if isManagerOfShop(cafeId, request.resource.data.shopId)
           && validName(request.resource.data.name);
@@ -132,13 +178,13 @@ service cloud.firestore {
 
       // Sales: managers record and undo sales for their own shop only.
       match /sales/{saleId} {
-        allow read: if isOwnerOfCafe(cafeId)
+        allow read: if isAdmin() || isActiveOwner(cafeId)
           || isManagerOfShop(cafeId, resource.data.shopId);
         allow create: if isManagerOfShop(cafeId, request.resource.data.shopId)
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.qty is int
           && request.resource.data.qty > 0;
-        allow delete: if isOwnerOfCafe(cafeId)
+        allow delete: if isActiveOwner(cafeId)
           || isManagerOfShop(cafeId, resource.data.shopId);
         // Managers may only cancel / revive a sale; nothing else can change.
         allow update: if isManagerOfShop(cafeId, resource.data.shopId)
@@ -146,6 +192,20 @@ service cloud.firestore {
                .hasOnly(['cancelled', 'cancelledAt'])
           && request.resource.data.cancelled is bool;
       }
+    }
+
+    // ---------- platform admins ----------
+    // An admin can read their own marker (to know they are an admin); nobody
+    // can write it from the app.
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Admin-only notes about a cafe (e.g. payment reference). Kept out of the
+    // cafe document because the cafe's owner can read that one.
+    match /adminNotes/{cafeId} {
+      allow read, write: if isAdmin();
     }
 
     // Everything else is denied.

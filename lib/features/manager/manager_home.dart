@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../models/app_user.dart';
+import '../../models/cafe_info.dart';
 import '../../models/item.dart';
 import '../../models/waiter.dart';
 import '../../providers/auth_provider.dart';
@@ -114,8 +115,31 @@ class _ManagerHomeState extends ConsumerState<ManagerHome> {
         2 => FloatingActionButton.extended(
           icon: const Icon(Icons.person_add),
           label: Text(context.tr('Add waiter')),
-          onPressed: () =>
-              showWaiterDialog(context, ref, cafeId: cafeId, shopId: shopId),
+          onPressed: () {
+            final max =
+                ref.read(cafeInfoProvider(cafeId)).valueOrNull?.limits ??
+                const CafeLimits();
+            final count =
+                ref
+                    .read(shopWaitersProvider((cafeId: cafeId, shopId: shopId)))
+                    .valueOrNull
+                    ?.length ??
+                0;
+            if (count >= max.waitersPerShop) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    context.trf(
+                      'Your plan allows {0} waiters per shop. Ask the owner to contact the admin.',
+                      [max.waitersPerShop],
+                    ),
+                  ),
+                ),
+              );
+              return;
+            }
+            showWaiterDialog(context, ref, cafeId: cafeId, shopId: shopId);
+          },
         ),
         _ => null,
       },

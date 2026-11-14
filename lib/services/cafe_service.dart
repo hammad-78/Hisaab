@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import '../models/cafe_info.dart';
 import '../models/item.dart';
 import '../models/shop.dart';
 import '../models/waiter.dart';
@@ -22,9 +23,21 @@ class CafeService {
       'name': name.trim(),
       'ownerId': ownerUid,
       'createdAt': FieldValue.serverTimestamp(),
+      // Every new cafe starts on a free trial; the admin activates it after
+      // payment. The security rules insist on exactly these values.
+      'status': 'trial',
+      'trialDays': 3,
     });
     await _db.collection('users').doc(ownerUid).update({'cafeId': ref.id});
   }
+
+  /// Live access status, limits and feature flags of the cafe.
+  Stream<CafeInfo> cafeInfo(String cafeId) => _db
+      .collection('cafes')
+      .doc(cafeId)
+      .snapshots()
+      .where((d) => d.exists)
+      .map(CafeInfo.fromDoc);
 
   Stream<String> cafeName(String cafeId) => _db
       .collection('cafes')

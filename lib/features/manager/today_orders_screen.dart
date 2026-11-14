@@ -5,6 +5,7 @@ import '../../core/format.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../models/sale.dart';
+import '../../providers/cafe_provider.dart';
 import '../../providers/sales_provider.dart';
 
 class TodayOrdersScreen extends ConsumerWidget {
@@ -121,7 +122,12 @@ class TodayOrdersScreen extends ConsumerWidget {
               onPressed: () => _revive(context, ref, o),
               child: Text(context.tr('Revive')),
             )
-          else
+          else if (ref
+                  .watch(cafeInfoProvider(cafeId))
+                  .valueOrNull
+                  ?.features
+                  .cancelOrders ??
+              true)
             IconButton(
               tooltip: context.tr('Cancel order'),
               icon: const Icon(Icons.cancel_outlined),

@@ -172,6 +172,13 @@ class _ReportsTabState extends ConsumerState<ReportsTab> {
               showShops: _shopId == null,
               cancelled: cancelled,
               shopNames: shopNames,
+              exportEnabled:
+                  ref
+                      .watch(cafeInfoProvider(widget.cafeId))
+                      .valueOrNull
+                      ?.features
+                      .reportsExport ??
+                  true,
               onView: (format) => _view(report, format),
             );
           },
@@ -187,6 +194,7 @@ class _ReportView extends StatelessWidget {
     required this.showShops,
     required this.cancelled,
     required this.shopNames,
+    required this.exportEnabled,
     required this.onView,
   });
 
@@ -194,6 +202,7 @@ class _ReportView extends StatelessWidget {
   final bool showShops;
   final List<SaleOrder> cancelled;
   final Map<String, String> shopNames;
+  final bool exportEnabled;
   final void Function(ReportFormat format) onView;
 
   @override
@@ -352,7 +361,9 @@ class _ReportView extends StatelessWidget {
             Expanded(
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: _pdfRed),
-                onPressed: r.isEmpty ? null : () => onView(ReportFormat.pdf),
+                onPressed: r.isEmpty || !exportEnabled
+                    ? null
+                    : () => onView(ReportFormat.pdf),
                 icon: const Icon(Icons.picture_as_pdf),
                 label: Text(context.tr('View PDF')),
               ),
@@ -361,13 +372,27 @@ class _ReportView extends StatelessWidget {
             Expanded(
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: _excelGreen),
-                onPressed: r.isEmpty ? null : () => onView(ReportFormat.excel),
+                onPressed: r.isEmpty || !exportEnabled
+                    ? null
+                    : () => onView(ReportFormat.excel),
                 icon: const Icon(Icons.grid_on),
                 label: Text(context.tr('View Excel')),
               ),
             ),
           ],
         ),
+        if (!exportEnabled)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              context.tr(
+                'PDF / Excel export is not enabled for your account. Contact the admin.',
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.h.pencil,
+              ),
+            ),
+          ),
         if (r.isEmpty)
           Padding(
             padding: const EdgeInsets.all(32),

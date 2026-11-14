@@ -257,13 +257,33 @@ const _ur = <String, String>{
   'No cancelled orders today.': 'آج کوئی منسوخ آرڈر نہیں۔',
   '{0} cancelled (see below)': '{0} منسوخ (نیچے دیکھیں)',
   'No cancelled orders in this period.': 'اس مدت میں کوئی منسوخ آرڈر نہیں۔',
+  'Free trial ended': 'مفت آزمائش ختم ہو گئی',
+  'Your free trial has ended. Please contact the admin to activate your account.':
+      'آپ کی مفت آزمائش ختم ہو گئی ہے۔ اکاؤنٹ فعال کرنے کے لیے ایڈمن سے رابطہ کریں۔',
+  'Subscription ended': 'سبسکرپشن ختم ہو گئی',
+  'Your subscription has ended. Please contact the admin to renew it.':
+      'آپ کی سبسکرپشن ختم ہو گئی ہے۔ تجدید کے لیے ایڈمن سے رابطہ کریں۔',
+  'Account suspended': 'اکاؤنٹ معطل ہے',
+  'This account has been suspended. Please contact the admin.':
+      'یہ اکاؤنٹ معطل کر دیا گیا ہے۔ ایڈمن سے رابطہ کریں۔',
+  'This cafe is not active right now. Please ask the owner to contact the admin.':
+      'یہ کیفے اس وقت فعال نہیں ہے۔ مالک سے کہیں کہ ایڈمن سے رابطہ کرے۔',
+  'Free trial: {0} day(s) left. Contact the admin to activate your account.':
+      'مفت آزمائش: {0} دن باقی۔ اکاؤنٹ فعال کرنے کے لیے ایڈمن سے رابطہ کریں۔',
+  'Your subscription ends in {0} day(s). Contact the admin to renew.':
+      'آپ کی سبسکرپشن {0} دن میں ختم ہو رہی ہے۔ تجدید کے لیے ایڈمن سے رابطہ کریں۔',
+  'Your plan allows {0} shop(s) and manager(s). Contact the admin to add more.':
+      'آپ کے پلان میں {0} دکان/منیجر کی اجازت ہے۔ مزید کے لیے ایڈمن سے رابطہ کریں۔',
+  'Your plan allows {0} waiters per shop. Ask the owner to contact the admin.':
+      'آپ کے پلان میں فی دکان {0} ویٹرز کی اجازت ہے۔ مالک سے کہیں کہ ایڈمن سے رابطہ کرے۔',
+  'PDF / Excel export is not enabled for your account. Contact the admin.':
+      'آپ کے اکاؤنٹ پر PDF / Excel ایکسپورٹ فعال نہیں۔ ایڈمن سے رابطہ کریں۔',
   'Revive': 'بحال کریں',
   'Cancelled orders ({0})': 'منسوخ شدہ آرڈرز ({0})',
   'Not counted in the totals above.': 'اوپر کے کل میں شمار نہیں۔',
   'Deleted shop': 'حذف شدہ دکان',
   "Today's orders": 'آج کے آرڈرز',
-  "Today's orders could not be loaded. {0}":
-      'آج کے آرڈرز لوڈ نہیں ہو سکے۔ {0}',
+  "Today's orders could not be loaded. {0}": 'آج کے آرڈرز لوڈ نہیں ہو سکے۔ {0}',
   '1 order so far': 'اب تک 1 آرڈر',
   '{0} orders so far': 'اب تک {0} آرڈرز',
   'No orders yet today.': 'آج ابھی تک کوئی آرڈر نہیں۔',
