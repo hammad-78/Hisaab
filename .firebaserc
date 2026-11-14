@@ -2,6 +2,17 @@
   "projects": {
     "default": "hisab-f9902"
   },
-  "targets": {},
+  "targets": {
+    "hisab-f9902": {
+      "hosting": {
+        "app": [
+          "hisab-f9902"
+        ],
+        "admin": [
+          "hisab-f9902-admin"
+        ]
+      }
+    }
+  },
   "etags": {}
 }
