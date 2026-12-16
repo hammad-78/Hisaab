@@ -28,8 +28,12 @@ const _presetLabels = {
 };
 
 class ReportsTab extends ConsumerStatefulWidget {
-  const ReportsTab({super.key, required this.cafeId});
+  const ReportsTab({super.key, required this.cafeId, this.fixedShopId});
   final String cafeId;
+
+  /// When set (a manager's view), the report covers only this shop and the
+  /// shop picker is hidden.
+  final String? fixedShopId;
 
   @override
   ConsumerState<ReportsTab> createState() => _ReportsTabState();
@@ -39,7 +43,9 @@ class _ReportsTabState extends ConsumerState<ReportsTab> {
   _Preset _preset = _Preset.today;
   late DateTime _from;
   late DateTime _to;
-  String? _shopId; // null = all shops
+  String? _pickedShopId; // null = all shops
+
+  String? get _shopId => widget.fixedShopId ?? _pickedShopId;
 
   @override
   void initState() {
@@ -101,9 +107,23 @@ class _ReportsTabState extends ConsumerState<ReportsTab> {
         ref.watch(shopsProvider(widget.cafeId)).valueOrNull ?? const <Shop>[];
     final shopNames = {for (final s in shops) s.id: s.name};
     final fromKey = dayKey(_from), toKey = dayKey(_to);
-    final sales = ref.watch(
-      rangeSalesProvider((cafeId: widget.cafeId, from: fromKey, to: toKey)),
-    );
+    final fixed = widget.fixedShopId;
+    final sales = fixed == null
+        ? ref.watch(
+            rangeSalesProvider((
+              cafeId: widget.cafeId,
+              from: fromKey,
+              to: toKey,
+            )),
+          )
+        : ref.watch(
+            shopRangeSalesProvider((
+              cafeId: widget.cafeId,
+              shopId: fixed,
+              from: fromKey,
+              to: toKey,
+            )),
+          );
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -126,20 +146,25 @@ class _ReportsTabState extends ConsumerState<ReportsTab> {
               ),
           ],
         ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String?>(
-          initialValue: _shopId,
-          decoration: InputDecoration(
-            labelText: context.tr('Shop'),
-            isDense: true,
+        if (fixed == null) ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String?>(
+            initialValue: _pickedShopId,
+            decoration: InputDecoration(
+              labelText: context.tr('Shop'),
+              isDense: true,
+            ),
+            items: [
+              DropdownMenuItem(
+                value: null,
+                child: Text(context.tr('All shops')),
+              ),
+              for (final s in shops)
+                DropdownMenuItem(value: s.id, child: Text(s.name)),
+            ],
+            onChanged: (v) => setState(() => _pickedShopId = v),
           ),
-          items: [
-            DropdownMenuItem(value: null, child: Text(context.tr('All shops'))),
-            for (final s in shops)
-              DropdownMenuItem(value: s.id, child: Text(s.name)),
-          ],
-          onChanged: (v) => setState(() => _shopId = v),
-        ),
+        ],
         const SizedBox(height: 16),
         sales.when(
           loading: () => const Padding(

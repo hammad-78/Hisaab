@@ -80,6 +80,20 @@ class SalesService {
       .snapshots()
       .map((q) => q.docs.map(Sale.fromDoc).toList());
 
+  /// One shop's sale lines between two day keys (inclusive). Managers may
+  /// only read their own shop's sales, so their reports use this query.
+  Stream<List<Sale>> shopSalesInRange(
+    String cafeId,
+    String shopId,
+    String fromDay,
+    String toDay,
+  ) => _sales(cafeId)
+      .where('shopId', isEqualTo: shopId)
+      .where('day', isGreaterThanOrEqualTo: fromDay)
+      .where('day', isLessThanOrEqualTo: toDay)
+      .snapshots()
+      .map((q) => q.docs.map(Sale.fromDoc).toList());
+
   /// Cancels (or revives) a whole order. The order is kept, so the owner can
   /// still see it, but cancelled orders never count in sales or reports.
   Future<void> setOrderCancelled(

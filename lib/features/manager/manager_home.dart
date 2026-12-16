@@ -12,6 +12,7 @@ import '../../models/waiter.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cafe_provider.dart';
 import '../../providers/sales_provider.dart';
+import '../owner/reports_tab.dart';
 import 'menu_tab.dart';
 import 'today_orders_screen.dart';
 import 'waiters_tab.dart';
@@ -28,7 +29,7 @@ class ManagerHome extends ConsumerStatefulWidget {
 }
 
 class _ManagerHomeState extends ConsumerState<ManagerHome> {
-  int _tab = 0; // 0 counter, 1 menu, 2 waiters
+  int _tab = 0; // 0 counter, 1 menu, 2 waiters, 3 reports
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +104,7 @@ class _ManagerHomeState extends ConsumerState<ManagerHome> {
           ),
           MenuTab(cafeId: cafeId, shopId: shopId),
           WaitersTab(cafeId: cafeId, shopId: shopId),
+          ReportsTab(cafeId: cafeId, fixedShopId: shopId),
         ],
       ),
       floatingActionButton: switch (_tab) {
@@ -158,6 +160,10 @@ class _ManagerHomeState extends ConsumerState<ManagerHome> {
           NavigationDestination(
             icon: const Icon(Icons.person),
             label: context.tr('Waiters'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.bar_chart),
+            label: context.tr('Reports'),
           ),
         ],
       ),

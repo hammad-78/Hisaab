@@ -24,3 +24,13 @@ final rangeSalesProvider = StreamProvider.autoDispose
           .watch(salesServiceProvider)
           .salesInRange(r.cafeId, r.from, r.to);
     });
+
+typedef ShopRangeRef = ({String cafeId, String shopId, String from, String to});
+
+/// One shop's sales in a day range (the manager's reports).
+final shopRangeSalesProvider = StreamProvider.autoDispose
+    .family<List<Sale>, ShopRangeRef>((ref, r) {
+      return ref
+          .watch(salesServiceProvider)
+          .shopSalesInRange(r.cafeId, r.shopId, r.from, r.to);
+    });
